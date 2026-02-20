@@ -33,6 +33,7 @@ function App() {
 	);
 	const [items, setItems] = useState<ProcessedImage[]>([]);
 	const [isProcessing, setIsProcessing] = useState(false);
+	const [isDragOver, setIsDragOver] = useState(false);
 
 	const itemsRef = useRef<ProcessedImage[]>([]);
 	const urlsRef = useRef<Set<string>>(new Set());
@@ -41,6 +42,7 @@ function App() {
 	const generationVersionRef = useRef(0);
 	const isRunLoopActiveRef = useRef(false);
 	const restartRequestedRef = useRef(false);
+	const pendingUploadQueueRef = useRef<ProcessedImage[]>([]);
 
 	useEffect(() => {
 		itemsRef.current = items;
@@ -186,6 +188,88 @@ function App() {
 		}
 	}, [regenerateAllForCurrentSettings]);
 
+	const processUploadQueue = useCallback(
+		async (queuedItems: ProcessedImage[]) => {
+			if (queuedItems.length === 0) return;
+
+			const runVersion = generationVersionRef.current + 1;
+			generationVersionRef.current = runVersion;
+			restartRequestedRef.current = false;
+			isRunLoopActiveRef.current = true;
+			setIsProcessing(true);
+			try {
+				for (const queuedItem of queuedItems) {
+					const result = await processImage(
+						queuedItem.id,
+						queuedItem.file,
+						queuedItem.style,
+						queuedItem.borderSize,
+						runVersion,
+					);
+					if (result === "cancelled") {
+						break;
+					}
+				}
+			} finally {
+				isRunLoopActiveRef.current = false;
+				setIsProcessing(false);
+			}
+
+			if (restartRequestedRef.current) {
+				requestRestartRegeneration();
+			}
+		},
+		[processImage, requestRestartRegeneration],
+	);
+
+	const enqueueFiles = useCallback(
+		async (incomingFiles: File[]) => {
+			const files = incomingFiles.filter((file) =>
+				file.type.startsWith("image/"),
+			);
+			if (files.length === 0) {
+				return;
+			}
+
+			const queuedItems = files.map((file) => {
+				const originalUrl = URL.createObjectURL(file);
+				urlsRef.current.add(originalUrl);
+
+				return {
+					id: `${crypto.randomUUID()}-${file.name}`,
+					file,
+					fileName: file.name,
+					originalUrl,
+					framedUrl: null,
+					fields: EMPTY_FIELDS,
+					style: styleRef.current,
+					borderSize: borderSizeRef.current,
+					status: "pending" as ProcessingStatus,
+				};
+			});
+
+			setItems((previous) => [...queuedItems, ...previous]);
+
+			if (isRunLoopActiveRef.current) {
+				pendingUploadQueueRef.current.push(...queuedItems);
+				return;
+			}
+
+			await processUploadQueue(queuedItems);
+		},
+		[processUploadQueue],
+	);
+
+	useEffect(() => {
+		if (isProcessing) return;
+		if (isRunLoopActiveRef.current) return;
+		if (pendingUploadQueueRef.current.length === 0) return;
+
+		const queuedItems = [...pendingUploadQueueRef.current];
+		pendingUploadQueueRef.current = [];
+		void processUploadQueue(queuedItems);
+	}, [isProcessing, processUploadQueue]);
+
 	useEffect(() => {
 		return () => {
 			for (const url of urlsRef.current) {
@@ -196,61 +280,43 @@ function App() {
 	}, []);
 
 	async function handleUpload(event: React.ChangeEvent<HTMLInputElement>) {
-		const files = Array.from(event.target.files ?? []).filter((file) =>
-			file.type.startsWith("image/"),
-		);
-
+		const files = Array.from(event.target.files ?? []);
 		event.target.value = "";
+		await enqueueFiles(files);
+	}
 
-		if (files.length === 0) {
-			return;
+	async function handleDrop(event: React.DragEvent<HTMLElement>) {
+		event.preventDefault();
+		setIsDragOver(false);
+		const files = Array.from(event.dataTransfer.files ?? []);
+		await enqueueFiles(files);
+	}
+
+	function handleDragOver(event: React.DragEvent<HTMLElement>) {
+		event.preventDefault();
+		if (event.dataTransfer.types.includes("Files")) {
+			setIsDragOver(true);
+		}
+	}
+
+	function handleDragLeave() {
+		setIsDragOver(false);
+	}
+
+	async function handlePasteOnUploadCard(
+		event: React.ClipboardEvent<HTMLElement>,
+	) {
+		const files: File[] = [];
+		for (const item of Array.from(event.clipboardData.items ?? [])) {
+			if (item.kind !== "file") continue;
+			const file = item.getAsFile();
+			if (!file || !file.type.startsWith("image/")) continue;
+			files.push(file);
 		}
 
-		const queuedItems = files.map((file) => {
-			const originalUrl = URL.createObjectURL(file);
-			urlsRef.current.add(originalUrl);
-
-			return {
-				id: `${crypto.randomUUID()}-${file.name}`,
-				file,
-				fileName: file.name,
-				originalUrl,
-				framedUrl: null,
-				fields: EMPTY_FIELDS,
-				style,
-				borderSize,
-				status: "pending" as ProcessingStatus,
-			};
-		});
-
-		setItems((previous) => [...queuedItems, ...previous]);
-
-		const runVersion = generationVersionRef.current + 1;
-		generationVersionRef.current = runVersion;
-		restartRequestedRef.current = false;
-		isRunLoopActiveRef.current = true;
-		setIsProcessing(true);
-		try {
-			for (const queuedItem of queuedItems) {
-				const result = await processImage(
-					queuedItem.id,
-					queuedItem.file,
-					queuedItem.style,
-					queuedItem.borderSize,
-					runVersion,
-				);
-				if (result === "cancelled") {
-					break;
-				}
-			}
-		} finally {
-			isRunLoopActiveRef.current = false;
-			setIsProcessing(false);
-		}
-
-		if (restartRequestedRef.current) {
-			void regenerateAllForCurrentSettings();
-		}
+		if (files.length === 0) return;
+		event.preventDefault();
+		await enqueueFiles(files);
 	}
 
 	async function regenerate(item: ProcessedImage) {
@@ -300,7 +366,14 @@ function App() {
 	}
 
 	return (
-		<main className="flex min-h-screen flex-col bg-[linear-gradient(120deg,#f4f1e9_0%,#e6eaef_44%,#dae0d6_100%)] px-6 py-10 text-zinc-900">
+		<main
+			onDrop={handleDrop}
+			onDragOver={handleDragOver}
+			onDragLeave={handleDragLeave}
+			className={`flex min-h-screen flex-col bg-[linear-gradient(120deg,#f4f1e9_0%,#e6eaef_44%,#dae0d6_100%)] px-6 py-10 text-zinc-900 ${
+				isDragOver ? "ring-4 ring-zinc-500/40 ring-inset" : ""
+			}`}
+		>
 			<section className="mx-auto max-w-6xl rounded-3xl border border-zinc-900/10 bg-white/75 p-6 shadow-2xl shadow-zinc-700/10 backdrop-blur">
 				<div className="flex flex-wrap items-end justify-between gap-4">
 					<div>
@@ -369,11 +442,9 @@ function App() {
 							accept="image/*"
 							multiple
 							onChange={handleUpload}
-							disabled={isProcessing}
 							className="sr-only"
 						/>
 					</label>
-
 					<button
 						type="button"
 						onClick={regenerateAll}
@@ -390,6 +461,9 @@ function App() {
 					>
 						全件JPEG保存
 					</button>
+          <p className="text-sm text-zinc-600">
+            ドラッグ&ドロップでアップロード
+          </p>
 
 					{isProcessing ? (
 						<p className="text-sm font-semibold text-amber-700">
