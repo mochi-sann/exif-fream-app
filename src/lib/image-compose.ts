@@ -203,8 +203,8 @@ function drawInfoFrame(
 	const palette = getStylePalette(style);
 	const frameTop = imageHeight;
 	const paddingX = Math.round(frameHeight * 0.34);
-	const titleSize = Math.max(19, Math.round(frameHeight * 0.18));
-	const textSize = Math.max(18, Math.round(frameHeight * 0.15));
+	const titleSize = Math.max(19, Math.round(frameHeight * 0.24));
+	const textSize = Math.max(18, Math.round(frameHeight * 0.2));
 
 	context.fillStyle = palette.frameBackground;
 	context.fillRect(0, frameTop, imageWidth, frameHeight);
