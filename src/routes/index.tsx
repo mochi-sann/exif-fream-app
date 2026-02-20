@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { readExifFromFile } from "#/lib/exif";
 import { composeExifFrame } from "#/lib/image-compose";
 import type {
@@ -319,36 +319,39 @@ function App() {
 		await enqueueFiles(files);
 	}
 
-	async function regenerate(item: ProcessedImage) {
-		if (isRunLoopActiveRef.current) return;
+	const regenerate = useCallback(
+		async (item: ProcessedImage) => {
+			if (isRunLoopActiveRef.current) return;
 
-		const runVersion = generationVersionRef.current + 1;
-		generationVersionRef.current = runVersion;
-		isRunLoopActiveRef.current = true;
-		setIsProcessing(true);
-		try {
-			await processImage(item.id, item.file, style, borderSize, runVersion);
-		} finally {
-			isRunLoopActiveRef.current = false;
-			setIsProcessing(false);
-		}
-	}
+			const runVersion = generationVersionRef.current + 1;
+			generationVersionRef.current = runVersion;
+			isRunLoopActiveRef.current = true;
+			setIsProcessing(true);
+			try {
+				await processImage(item.id, item.file, style, borderSize, runVersion);
+			} finally {
+				isRunLoopActiveRef.current = false;
+				setIsProcessing(false);
+			}
+		},
+		[borderSize, processImage, style],
+	);
 
-	async function regenerateAll() {
+	const regenerateAll = useCallback(() => {
 		if (items.length === 0) return;
 		requestRestartRegeneration();
-	}
+	}, [items.length, requestRestartRegeneration]);
 
-	function downloadImage(item: ProcessedImage) {
+	const downloadImage = useCallback((item: ProcessedImage) => {
 		if (!item.framedUrl) return;
 
 		const anchor = document.createElement("a");
 		anchor.href = item.framedUrl;
 		anchor.download = toOutputFileName(item.fileName);
 		anchor.click();
-	}
+	}, []);
 
-	function downloadAllImages() {
+	const downloadAllImages = useCallback(() => {
 		const downloadableItems = itemsRef.current.filter((item) => item.framedUrl);
 		if (downloadableItems.length === 0) return;
 
@@ -363,13 +366,16 @@ function App() {
 				anchor.click();
 			}, index * 150);
 		}
-	}
+	}, []);
+
+	const hasDownloadableItem = items.some((item) => Boolean(item.framedUrl));
 
 	return (
 		<main
 			onDrop={handleDrop}
 			onDragOver={handleDragOver}
 			onDragLeave={handleDragLeave}
+			onPaste={handlePasteOnUploadCard}
 			className={`flex min-h-screen flex-col bg-[linear-gradient(120deg,#f4f1e9_0%,#e6eaef_44%,#dae0d6_100%)] px-6 py-10 text-zinc-900 ${
 				isDragOver ? "ring-4 ring-zinc-500/40 ring-inset" : ""
 			}`}
@@ -456,14 +462,14 @@ function App() {
 					<button
 						type="button"
 						onClick={downloadAllImages}
-						disabled={items.every((item) => !item.framedUrl)}
+						disabled={!hasDownloadableItem}
 						className="rounded-xl border border-zinc-900/20 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
 					>
 						全件JPEG保存
 					</button>
-          <p className="text-sm text-zinc-600">
-            ドラッグ&ドロップでアップロード
-          </p>
+					<p className="text-sm text-zinc-600">
+						ドラッグ&ドロップでアップロード
+					</p>
 
 					{isProcessing ? (
 						<p className="text-sm font-semibold text-amber-700">
@@ -475,67 +481,13 @@ function App() {
 
 			<section className="mx-auto mt-8 grid max-w-6xl gap-6 md:grid-cols-2">
 				{items.map((item) => (
-					<article
+					<ItemCard
 						key={item.id}
-						className="overflow-hidden rounded-2xl border border-zinc-900/10 bg-white shadow-lg"
-					>
-						<div className="border-b border-zinc-900/10 px-4 py-3">
-							<p className="truncate text-sm font-semibold text-zinc-700">
-								{item.fileName}
-							</p>
-							<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
-								{statusLabel(item.status)}
-							</p>
-							{item.error ? (
-								<p className="mt-1 text-xs text-red-700">{item.error}</p>
-							) : null}
-						</div>
-
-						<div className="bg-zinc-100 p-3">
-							{item.framedUrl ? (
-								<img
-									src={item.framedUrl}
-									alt={item.fileName}
-									className="h-auto w-full rounded-lg"
-								/>
-							) : (
-								<img
-									src={item.originalUrl}
-									alt={item.fileName}
-									className="h-auto w-full rounded-lg opacity-75"
-								/>
-							)}
-						</div>
-
-						<div className="grid gap-1 px-4 py-3 text-xs text-zinc-700">
-							<ExifLine label="撮影日時" value={item.fields.shotAt} />
-							<ExifLine label="機種" value={item.fields.camera} />
-							<ExifLine label="レンズ" value={item.fields.lens} />
-							<ExifLine label="焦点距離" value={item.fields.focalLength} />
-							<ExifLine label="F値" value={item.fields.aperture} />
-							<ExifLine label="シャッター" value={item.fields.shutterSpeed} />
-							<ExifLine label="ISO" value={item.fields.iso} />
-						</div>
-
-						<div className="flex gap-2 border-t border-zinc-900/10 px-4 py-3">
-							<button
-								type="button"
-								onClick={() => regenerate(item)}
-								disabled={isProcessing}
-								className="rounded-lg border border-zinc-900/20 px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-							>
-								再生成
-							</button>
-							<button
-								type="button"
-								onClick={() => downloadImage(item)}
-								disabled={!item.framedUrl}
-								className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-							>
-								JPEG保存
-							</button>
-						</div>
-					</article>
+						item={item}
+						isProcessing={isProcessing}
+						onRegenerate={regenerate}
+						onDownload={downloadImage}
+					/>
 				))}
 			</section>
 
@@ -552,6 +504,81 @@ function App() {
 		</main>
 	);
 }
+
+type ItemCardProps = {
+	item: ProcessedImage;
+	isProcessing: boolean;
+	onRegenerate: (item: ProcessedImage) => void;
+	onDownload: (item: ProcessedImage) => void;
+};
+
+const ItemCard = memo(function ItemCard({
+	item,
+	isProcessing,
+	onRegenerate,
+	onDownload,
+}: ItemCardProps) {
+	return (
+		<article className="overflow-hidden rounded-2xl border border-zinc-900/10 bg-white shadow-lg">
+			<div className="border-b border-zinc-900/10 px-4 py-3">
+				<p className="truncate text-sm font-semibold text-zinc-700">
+					{item.fileName}
+				</p>
+				<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+					{statusLabel(item.status)}
+				</p>
+				{item.error ? (
+					<p className="mt-1 text-xs text-red-700">{item.error}</p>
+				) : null}
+			</div>
+
+			<div className="bg-zinc-100 p-3">
+				{item.framedUrl ? (
+					<img
+						src={item.framedUrl}
+						alt={item.fileName}
+						className="h-auto w-full rounded-lg"
+					/>
+				) : (
+					<img
+						src={item.originalUrl}
+						alt={item.fileName}
+						className="h-auto w-full rounded-lg opacity-75"
+					/>
+				)}
+			</div>
+
+			<div className="grid gap-1 px-4 py-3 text-xs text-zinc-700">
+				<ExifLine label="撮影日時" value={item.fields.shotAt} />
+				<ExifLine label="機種" value={item.fields.camera} />
+				<ExifLine label="レンズ" value={item.fields.lens} />
+				<ExifLine label="焦点距離" value={item.fields.focalLength} />
+				<ExifLine label="F値" value={item.fields.aperture} />
+				<ExifLine label="シャッター" value={item.fields.shutterSpeed} />
+				<ExifLine label="ISO" value={item.fields.iso} />
+			</div>
+
+			<div className="flex gap-2 border-t border-zinc-900/10 px-4 py-3">
+				<button
+					type="button"
+					onClick={() => onRegenerate(item)}
+					disabled={isProcessing}
+					className="rounded-lg border border-zinc-900/20 px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					再生成
+				</button>
+				<button
+					type="button"
+					onClick={() => onDownload(item)}
+					disabled={!item.framedUrl}
+					className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					JPEG保存
+				</button>
+			</div>
+		</article>
+	);
+});
 
 function ExifLine({ label, value }: { label: string; value: string }) {
 	return (
