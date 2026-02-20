@@ -33,7 +33,7 @@ export async function composeExifFrame({
 	const orientedCanvas = createOrientedCanvas(image, orientation);
 	const normalizedBorderSize = clampBorderSize(borderSize);
 	const framedImageWidth = orientedCanvas.width + normalizedBorderSize * 2;
-	const framedImageHeight = orientedCanvas.height + normalizedBorderSize * 2;
+	const framedImageHeight = orientedCanvas.height + normalizedBorderSize;
 	const frameHeight = calculateFrameHeight(orientedCanvas.height);
 
 	const canvas = document.createElement("canvas");
@@ -282,7 +282,12 @@ function drawImageBorderFrame(
 
 	context.strokeStyle = borderPalette.borderStroke;
 	context.lineWidth = 1;
-	context.strokeRect(0.5, 0.5, framedImageWidth - 1, framedImageHeight - 1);
+	context.beginPath();
+	context.moveTo(0.5, framedImageHeight - 0.5);
+	context.lineTo(0.5, 0.5);
+	context.lineTo(framedImageWidth - 0.5, 0.5);
+	context.lineTo(framedImageWidth - 0.5, framedImageHeight - 0.5);
+	context.stroke();
 
 	context.drawImage(orientedCanvas, borderSize, borderSize);
 }
