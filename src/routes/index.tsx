@@ -282,6 +282,23 @@ function App() {
 		anchor.click();
 	}
 
+	function downloadAllImages() {
+		const downloadableItems = itemsRef.current.filter((item) => item.framedUrl);
+		if (downloadableItems.length === 0) return;
+
+		for (const [index, item] of downloadableItems.entries()) {
+			const framedUrl = item.framedUrl;
+			if (!framedUrl) continue;
+
+			window.setTimeout(() => {
+				const anchor = document.createElement("a");
+				anchor.href = framedUrl;
+				anchor.download = toOutputFileName(item.fileName);
+				anchor.click();
+			}, index * 150);
+		}
+	}
+
 	return (
 		<main className="min-h-screen bg-[linear-gradient(120deg,#f4f1e9_0%,#e6eaef_44%,#dae0d6_100%)] px-6 py-10 text-zinc-900">
 			<section className="mx-auto max-w-6xl rounded-3xl border border-zinc-900/10 bg-white/75 p-6 shadow-2xl shadow-zinc-700/10 backdrop-blur">
@@ -364,6 +381,14 @@ function App() {
 						className="rounded-xl border border-zinc-900/20 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
 					>
 						現在スタイルで全件再生成
+					</button>
+					<button
+						type="button"
+						onClick={downloadAllImages}
+						disabled={items.every((item) => !item.framedUrl)}
+						className="rounded-xl border border-zinc-900/20 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						全件JPEG保存
 					</button>
 
 					{isProcessing ? (
