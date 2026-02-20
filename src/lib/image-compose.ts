@@ -1,4 +1,4 @@
-import type { ExifFields, FrameStyle } from "#/types/exif-frame";
+import type { ExifFields, FrameStyle } from "@/types/exif-frame";
 
 export interface ComposeExifFrameParams {
 	file: File;
