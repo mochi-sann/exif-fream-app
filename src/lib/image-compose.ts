@@ -224,7 +224,7 @@ function drawInfoFrame(
 		`${fields.iso}`,
 	].join("  /  ");
 
-	const lineY = frameTop + Math.round(frameHeight * 0.62);
+	const lineY = frameTop + Math.round(frameHeight * 0.5);
 	const maxWidth = imageWidth - paddingX * 2;
 	const fittedTextSize = getFittedTextSize(
 		context,
