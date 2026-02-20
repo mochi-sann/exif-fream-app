@@ -112,13 +112,13 @@ export function getBorderPalette(style: FrameStyle): BorderPalette {
 	if (style === "white") {
 		return {
 			borderFill: "#ffffff",
-			borderStroke: "#676767",
+			borderStroke: "#ffffff",
 		};
 	}
 
 	return {
 		borderFill: "#0b0b0d",
-		borderStroke: "#4f4f58",
+		borderStroke: "#0b0b0d",
 	};
 }
 
