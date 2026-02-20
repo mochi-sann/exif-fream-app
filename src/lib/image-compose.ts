@@ -224,14 +224,14 @@ function drawInfoFrame(
 
 	context.textBaseline = "middle";
 	context.fillStyle = palette.frameForeground;
-	context.font = `${titleSize}px "IBM Plex Mono", "JetBrains Mono", monospace`;
+	context.font = `${titleSize}px "Noto Sans JP", sans-serif`;
 	context.fillText(
 		"EXIF FRAME",
 		paddingX,
 		frameTop + Math.round(frameHeight * 0.14),
 	);
 
-	context.font = `${valueSize}px "IBM Plex Mono", "JetBrains Mono", monospace`;
+	context.font = `${valueSize}px "Noto Sans JP", sans-serif`;
 
 	const leftRows = [
 		`DATE  ${fields.shotAt}`,
