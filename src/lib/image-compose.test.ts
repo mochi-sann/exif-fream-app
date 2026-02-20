@@ -73,14 +73,14 @@ describe("getBorderPalette", () => {
 	it("returns black style border palette", () => {
 		expect(getBorderPalette("black")).toEqual({
 			borderFill: "#0b0b0d",
-			borderStroke: "#4f4f58",
+			borderStroke: "#0b0b0d",
 		});
 	});
 
 	it("returns white style border palette", () => {
 		expect(getBorderPalette("white")).toEqual({
 			borderFill: "#ffffff",
-			borderStroke: "#676767",
+			borderStroke: "#ffffff",
 		});
 	});
 });

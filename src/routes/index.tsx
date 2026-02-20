@@ -32,8 +32,9 @@ function App() {
 	const urlsRef = useRef<Set<string>>(new Set());
 	const styleRef = useRef(style);
 	const borderSizeRef = useRef(borderSize);
-	const isProcessingRef = useRef(isProcessing);
-	const pendingAutoRegenerationRef = useRef(false);
+	const generationVersionRef = useRef(0);
+	const isRunLoopActiveRef = useRef(false);
+	const restartRequestedRef = useRef(false);
 
 	useEffect(() => {
 		itemsRef.current = items;
@@ -42,10 +43,6 @@ function App() {
 	useEffect(() => {
 		styleRef.current = style;
 	}, [style]);
-
-	useEffect(() => {
-		isProcessingRef.current = isProcessing;
-	}, [isProcessing]);
 
 	const setStatus = useCallback((id: string, status: ProcessingStatus) => {
 		setItems((previous) =>
@@ -67,11 +64,15 @@ function App() {
 			file: File,
 			targetStyle: FrameStyle,
 			targetBorderSize: number,
-		) => {
+			runVersion: number,
+		): Promise<"done" | "cancelled"> => {
+			if (runVersion !== generationVersionRef.current) return "cancelled";
 			setStatus(id, "processing");
 
 			try {
 				const extracted = await readExifFromFile(file);
+				if (runVersion !== generationVersionRef.current) return "cancelled";
+
 				const framedBlob = await composeExifFrame({
 					file,
 					fields: extracted.fields,
@@ -79,6 +80,7 @@ function App() {
 					style: targetStyle,
 					borderSize: targetBorderSize,
 				});
+				if (runVersion !== generationVersionRef.current) return "cancelled";
 
 				const framedUrl = URL.createObjectURL(framedBlob);
 				urlsRef.current.add(framedUrl);
@@ -106,7 +108,10 @@ function App() {
 							: item,
 					),
 				);
+				return "done";
 			} catch (error) {
+				if (runVersion !== generationVersionRef.current) return "cancelled";
+
 				setItems((previous) =>
 					previous.map((item) =>
 						item.id === id
@@ -121,47 +126,54 @@ function App() {
 							: item,
 					),
 				);
+				return "done";
 			}
 		},
 		[setStatus],
 	);
 
 	const regenerateAllForCurrentSettings = useCallback(async () => {
-		if (isProcessingRef.current || itemsRef.current.length === 0) return;
+		if (isRunLoopActiveRef.current) return;
+		if (itemsRef.current.length === 0) return;
 
+		isRunLoopActiveRef.current = true;
 		setIsProcessing(true);
 		try {
-			const targets = [...itemsRef.current];
-			const targetStyle = styleRef.current;
-			const targetBorderSize = borderSizeRef.current;
-			for (const item of targets) {
-				await processImage(item.id, item.file, targetStyle, targetBorderSize);
+			while (restartRequestedRef.current) {
+				restartRequestedRef.current = false;
+				const runVersion = generationVersionRef.current;
+				const targets = [...itemsRef.current];
+				const targetStyle = styleRef.current;
+				const targetBorderSize = borderSizeRef.current;
+
+				for (const item of targets) {
+					const result = await processImage(
+						item.id,
+						item.file,
+						targetStyle,
+						targetBorderSize,
+						runVersion,
+					);
+					if (result === "cancelled") {
+						break;
+					}
+				}
 			}
 		} finally {
+			isRunLoopActiveRef.current = false;
 			setIsProcessing(false);
 		}
 	}, [processImage]);
 
-	useEffect(() => {
-		borderSizeRef.current = borderSize;
+	const requestRestartRegeneration = useCallback(() => {
 		if (itemsRef.current.length === 0) return;
 
-		if (isProcessingRef.current) {
-			pendingAutoRegenerationRef.current = true;
-			return;
+		generationVersionRef.current += 1;
+		restartRequestedRef.current = true;
+		if (!isRunLoopActiveRef.current) {
+			void regenerateAllForCurrentSettings();
 		}
-
-		void regenerateAllForCurrentSettings();
-	}, [borderSize, regenerateAllForCurrentSettings]);
-
-	useEffect(() => {
-		if (isProcessing) return;
-		if (!pendingAutoRegenerationRef.current) return;
-
-		pendingAutoRegenerationRef.current = false;
-		if (itemsRef.current.length === 0) return;
-		void regenerateAllForCurrentSettings();
-	}, [isProcessing, regenerateAllForCurrentSettings]);
+	}, [regenerateAllForCurrentSettings]);
 
 	useEffect(() => {
 		return () => {
@@ -202,44 +214,52 @@ function App() {
 
 		setItems((previous) => [...queuedItems, ...previous]);
 
+		const runVersion = generationVersionRef.current + 1;
+		generationVersionRef.current = runVersion;
+		restartRequestedRef.current = false;
+		isRunLoopActiveRef.current = true;
 		setIsProcessing(true);
 		try {
 			for (const queuedItem of queuedItems) {
-				await processImage(
+				const result = await processImage(
 					queuedItem.id,
 					queuedItem.file,
 					queuedItem.style,
 					queuedItem.borderSize,
+					runVersion,
 				);
+				if (result === "cancelled") {
+					break;
+				}
 			}
 		} finally {
+			isRunLoopActiveRef.current = false;
 			setIsProcessing(false);
+		}
+
+		if (restartRequestedRef.current) {
+			void regenerateAllForCurrentSettings();
 		}
 	}
 
 	async function regenerate(item: ProcessedImage) {
-		if (isProcessing) return;
+		if (isRunLoopActiveRef.current) return;
 
+		const runVersion = generationVersionRef.current + 1;
+		generationVersionRef.current = runVersion;
+		isRunLoopActiveRef.current = true;
 		setIsProcessing(true);
 		try {
-			await processImage(item.id, item.file, style, borderSize);
+			await processImage(item.id, item.file, style, borderSize, runVersion);
 		} finally {
+			isRunLoopActiveRef.current = false;
 			setIsProcessing(false);
 		}
 	}
 
 	async function regenerateAll() {
-		if (isProcessing || items.length === 0) return;
-
-		setIsProcessing(true);
-		try {
-			const targets = [...itemsRef.current];
-			for (const item of targets) {
-				await processImage(item.id, item.file, style, borderSize);
-			}
-		} finally {
-			setIsProcessing(false);
-		}
+		if (items.length === 0) return;
+		requestRestartRegeneration();
 	}
 
 	function downloadImage(item: ProcessedImage) {
@@ -302,11 +322,13 @@ function App() {
 							max={120}
 							step={1}
 							value={borderSize}
-							onChange={(event) =>
-								setBorderSize(Number.parseInt(event.target.value, 10))
-							}
-							disabled={isProcessing}
-							className="mt-3 h-2 w-52 cursor-pointer accent-zinc-900 disabled:cursor-not-allowed"
+							onChange={(event) => {
+								const nextValue = Number.parseInt(event.target.value, 10);
+								setBorderSize(nextValue);
+								borderSizeRef.current = nextValue;
+								requestRestartRegeneration();
+							}}
+							className="mt-3 h-2 w-52 cursor-pointer accent-zinc-900"
 						/>
 					</div>
 				</div>
