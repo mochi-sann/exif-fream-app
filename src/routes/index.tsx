@@ -11,6 +11,10 @@ import type {
 
 export const Route = createFileRoute("/")({ component: App });
 const DEFAULT_BORDER_SIZE = 24;
+const STORAGE_KEYS = {
+	style: "exif-frame.style",
+	borderSize: "exif-frame.border-size",
+} as const;
 
 const EMPTY_FIELDS: ExifFields = {
 	shotAt: "N/A",
@@ -23,8 +27,10 @@ const EMPTY_FIELDS: ExifFields = {
 };
 
 function App() {
-	const [style, setStyle] = useState<FrameStyle>("black");
-	const [borderSize, setBorderSize] = useState(DEFAULT_BORDER_SIZE);
+	const [style, setStyle] = useState<FrameStyle>(() => loadSavedStyle());
+	const [borderSize, setBorderSize] = useState<number>(() =>
+		loadSavedBorderSize(),
+	);
 	const [items, setItems] = useState<ProcessedImage[]>([]);
 	const [isProcessing, setIsProcessing] = useState(false);
 
@@ -42,7 +48,12 @@ function App() {
 
 	useEffect(() => {
 		styleRef.current = style;
+		saveStyle(style);
 	}, [style]);
+
+	useEffect(() => {
+		saveBorderSize(borderSize);
+	}, [borderSize]);
 
 	const setStatus = useCallback((id: string, status: ProcessingStatus) => {
 		setItems((previous) =>
@@ -489,4 +500,28 @@ function toOutputFileName(name: string): string {
 	const dotIndex = name.lastIndexOf(".");
 	const baseName = dotIndex > 0 ? name.slice(0, dotIndex) : name;
 	return `${baseName}-exif-frame.jpg`;
+}
+
+function loadSavedStyle(): FrameStyle {
+	if (typeof window === "undefined") return "black";
+	const rawValue = window.localStorage.getItem(STORAGE_KEYS.style);
+	return rawValue === "white" ? "white" : "black";
+}
+
+function loadSavedBorderSize(): number {
+	if (typeof window === "undefined") return DEFAULT_BORDER_SIZE;
+	const rawValue = window.localStorage.getItem(STORAGE_KEYS.borderSize);
+	const parsedValue = Number.parseInt(rawValue ?? "", 10);
+	if (Number.isNaN(parsedValue)) return DEFAULT_BORDER_SIZE;
+	return Math.max(0, Math.min(120, parsedValue));
+}
+
+function saveStyle(style: FrameStyle): void {
+	if (typeof window === "undefined") return;
+	window.localStorage.setItem(STORAGE_KEYS.style, style);
+}
+
+function saveBorderSize(borderSize: number): void {
+	if (typeof window === "undefined") return;
+	window.localStorage.setItem(STORAGE_KEYS.borderSize, `${borderSize}`);
 }
