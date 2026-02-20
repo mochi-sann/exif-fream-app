@@ -204,7 +204,7 @@ function drawInfoFrame(
 	const frameTop = imageHeight;
 	const paddingX = Math.round(frameHeight * 0.34);
 	const titleSize = Math.max(19, Math.round(frameHeight * 0.18));
-	const textSize = Math.max(70, Math.round(frameHeight * 0.15));
+	const textSize = Math.max(18, Math.round(frameHeight * 0.15));
 
 	context.fillStyle = palette.frameBackground;
 	context.fillRect(0, frameTop, imageWidth, frameHeight);
@@ -214,29 +214,44 @@ function drawInfoFrame(
 	context.fillStyle = palette.frameForeground;
 	context.font = `${titleSize}px "Noto Sans JP", sans-serif`;
 
-	const exifLine = [
-		// `${fields.shotAt}`,
-		`${fields.camera}`,
-		`${fields.lens}`,
+	const line1 = [`${fields.camera}`, `${fields.lens}`].join("  /  ");
+	const line2 = [
 		`${fields.focalLength}`,
 		`${fields.aperture}`,
 		`${fields.shutterSpeed}`,
 		`${fields.iso}`,
 	].join("  /  ");
 
-	const lineY = frameTop + Math.round(frameHeight * 0.5);
+	const line1Y = frameTop + Math.round(frameHeight * 0.42);
+	const line2Y = frameTop + Math.round(frameHeight * 0.66);
 	const maxWidth = imageWidth - paddingX * 2;
-	const fittedTextSize = getFittedTextSize(
+	const fittedLine1Size = getFittedTextSize(context, line1, textSize, maxWidth);
+	const fittedLine2Size = getFittedTextSize(
 		context,
-		exifLine,
-		textSize,
+		line2,
+		Math.max(14, fittedLine1Size - 2),
 		maxWidth,
 	);
 
-	context.font = `${fittedTextSize}px "Noto Sans JP", sans-serif`;
 	context.textAlign = "center";
-	context.fillText(exifLine, imageWidth / 2, lineY);
+
+	context.fillStyle = palette.frameForeground;
+	context.font = `${fittedLine1Size}px "Noto Sans JP", sans-serif`;
+	context.fillText(line1, imageWidth / 2, line1Y);
+
+	context.fillStyle = getSecondaryLineColor(style);
+	context.font = `${fittedLine2Size}px "Noto Sans JP", sans-serif`;
+	context.fillText(line2, imageWidth / 2, line2Y);
+
 	context.textAlign = "left";
+}
+
+function getSecondaryLineColor(style: FrameStyle): string {
+	if (style === "white") {
+		return "#6a6a6a";
+	}
+
+	return "#d0d0d0";
 }
 
 function getFittedTextSize(
