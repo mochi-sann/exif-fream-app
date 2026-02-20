@@ -300,7 +300,7 @@ function App() {
 	}
 
 	return (
-		<main className="min-h-screen bg-[linear-gradient(120deg,#f4f1e9_0%,#e6eaef_44%,#dae0d6_100%)] px-6 py-10 text-zinc-900">
+		<main className="flex min-h-screen flex-col bg-[linear-gradient(120deg,#f4f1e9_0%,#e6eaef_44%,#dae0d6_100%)] px-6 py-10 text-zinc-900">
 			<section className="mx-auto max-w-6xl rounded-3xl border border-zinc-900/10 bg-white/75 p-6 shadow-2xl shadow-zinc-700/10 backdrop-blur">
 				<div className="flex flex-wrap items-end justify-between gap-4">
 					<div>
@@ -464,6 +464,17 @@ function App() {
 					</article>
 				))}
 			</section>
+
+			<footer className="mx-auto mt-auto w-full max-w-6xl border-t border-zinc-900/10 pt-5 text-center text-sm text-zinc-600">
+				<a
+					href="https://github.com/mochi-sann/exif-fream-app"
+					target="_blank"
+					rel="noopener noreferrer"
+					className="font-semibold text-zinc-700 underline decoration-zinc-400 underline-offset-4 hover:text-zinc-900"
+				>
+					GitHub: mochi-sann/exif-fream-app
+				</a>
+			</footer>
 		</main>
 	);
 }
