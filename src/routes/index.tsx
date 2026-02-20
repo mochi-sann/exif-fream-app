@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { readExifFromFile } from "#/lib/exif";
 import { composeExifFrame } from "#/lib/image-compose";
 import type {
@@ -10,6 +10,7 @@ import type {
 } from "#/types/exif-frame";
 
 export const Route = createFileRoute("/")({ component: App });
+const DEFAULT_BORDER_SIZE = 24;
 
 const EMPTY_FIELDS: ExifFields = {
 	shotAt: "N/A",
@@ -23,15 +24,144 @@ const EMPTY_FIELDS: ExifFields = {
 
 function App() {
 	const [style, setStyle] = useState<FrameStyle>("black");
+	const [borderSize, setBorderSize] = useState(DEFAULT_BORDER_SIZE);
 	const [items, setItems] = useState<ProcessedImage[]>([]);
 	const [isProcessing, setIsProcessing] = useState(false);
 
 	const itemsRef = useRef<ProcessedImage[]>([]);
 	const urlsRef = useRef<Set<string>>(new Set());
+	const styleRef = useRef(style);
+	const borderSizeRef = useRef(borderSize);
+	const isProcessingRef = useRef(isProcessing);
+	const pendingAutoRegenerationRef = useRef(false);
 
 	useEffect(() => {
 		itemsRef.current = items;
 	}, [items]);
+
+	useEffect(() => {
+		styleRef.current = style;
+	}, [style]);
+
+	useEffect(() => {
+		isProcessingRef.current = isProcessing;
+	}, [isProcessing]);
+
+	const setStatus = useCallback((id: string, status: ProcessingStatus) => {
+		setItems((previous) =>
+			previous.map((item) =>
+				item.id === id
+					? {
+							...item,
+							status,
+							error: status === "processing" ? undefined : item.error,
+						}
+					: item,
+			),
+		);
+	}, []);
+
+	const processImage = useCallback(
+		async (
+			id: string,
+			file: File,
+			targetStyle: FrameStyle,
+			targetBorderSize: number,
+		) => {
+			setStatus(id, "processing");
+
+			try {
+				const extracted = await readExifFromFile(file);
+				const framedBlob = await composeExifFrame({
+					file,
+					fields: extracted.fields,
+					orientation: extracted.orientation,
+					style: targetStyle,
+					borderSize: targetBorderSize,
+				});
+
+				const framedUrl = URL.createObjectURL(framedBlob);
+				urlsRef.current.add(framedUrl);
+
+				const previousUrl = itemsRef.current.find(
+					(item) => item.id === id,
+				)?.framedUrl;
+				if (previousUrl) {
+					URL.revokeObjectURL(previousUrl);
+					urlsRef.current.delete(previousUrl);
+				}
+
+				setItems((previous) =>
+					previous.map((item) =>
+						item.id === id
+							? {
+									...item,
+									fields: extracted.fields,
+									framedUrl,
+									style: targetStyle,
+									borderSize: targetBorderSize,
+									status: "done",
+									error: undefined,
+								}
+							: item,
+					),
+				);
+			} catch (error) {
+				setItems((previous) =>
+					previous.map((item) =>
+						item.id === id
+							? {
+									...item,
+									status: "error",
+									error:
+										error instanceof Error
+											? error.message
+											: "画像処理に失敗しました",
+								}
+							: item,
+					),
+				);
+			}
+		},
+		[setStatus],
+	);
+
+	const regenerateAllForCurrentSettings = useCallback(async () => {
+		if (isProcessingRef.current || itemsRef.current.length === 0) return;
+
+		setIsProcessing(true);
+		try {
+			const targets = [...itemsRef.current];
+			const targetStyle = styleRef.current;
+			const targetBorderSize = borderSizeRef.current;
+			for (const item of targets) {
+				await processImage(item.id, item.file, targetStyle, targetBorderSize);
+			}
+		} finally {
+			setIsProcessing(false);
+		}
+	}, [processImage]);
+
+	useEffect(() => {
+		borderSizeRef.current = borderSize;
+		if (itemsRef.current.length === 0) return;
+
+		if (isProcessingRef.current) {
+			pendingAutoRegenerationRef.current = true;
+			return;
+		}
+
+		void regenerateAllForCurrentSettings();
+	}, [borderSize, regenerateAllForCurrentSettings]);
+
+	useEffect(() => {
+		if (isProcessing) return;
+		if (!pendingAutoRegenerationRef.current) return;
+
+		pendingAutoRegenerationRef.current = false;
+		if (itemsRef.current.length === 0) return;
+		void regenerateAllForCurrentSettings();
+	}, [isProcessing, regenerateAllForCurrentSettings]);
 
 	useEffect(() => {
 		return () => {
@@ -65,6 +195,7 @@ function App() {
 				framedUrl: null,
 				fields: EMPTY_FIELDS,
 				style,
+				borderSize,
 				status: "pending" as ProcessingStatus,
 			};
 		});
@@ -74,65 +205,15 @@ function App() {
 		setIsProcessing(true);
 		try {
 			for (const queuedItem of queuedItems) {
-				await processImage(queuedItem.id, queuedItem.file, style);
+				await processImage(
+					queuedItem.id,
+					queuedItem.file,
+					queuedItem.style,
+					queuedItem.borderSize,
+				);
 			}
 		} finally {
 			setIsProcessing(false);
-		}
-	}
-
-	async function processImage(id: string, file: File, targetStyle: FrameStyle) {
-		setStatus(id, "processing");
-
-		try {
-			const extracted = await readExifFromFile(file);
-			const framedBlob = await composeExifFrame({
-				file,
-				fields: extracted.fields,
-				orientation: extracted.orientation,
-				style: targetStyle,
-			});
-
-			const framedUrl = URL.createObjectURL(framedBlob);
-			urlsRef.current.add(framedUrl);
-
-			const previousUrl = itemsRef.current.find(
-				(item) => item.id === id,
-			)?.framedUrl;
-			if (previousUrl) {
-				URL.revokeObjectURL(previousUrl);
-				urlsRef.current.delete(previousUrl);
-			}
-
-			setItems((previous) =>
-				previous.map((item) =>
-					item.id === id
-						? {
-								...item,
-								fields: extracted.fields,
-								framedUrl,
-								style: targetStyle,
-								status: "done",
-								error: undefined,
-							}
-						: item,
-				),
-			);
-		} catch (error) {
-			setItems((previous) =>
-				previous.map((item) =>
-					item.id === id
-						? {
-								...item,
-								status: "error",
-								error:
-									error instanceof Error
-										? error.message
-										: "画像処理に失敗しました",
-							}
-						: item,
-				),
-			);
 		}
 	}
 
@@ -141,7 +222,7 @@ function App() {
 
 		setIsProcessing(true);
 		try {
-			await processImage(item.id, item.file, style);
+			await processImage(item.id, item.file, style, borderSize);
 		} finally {
 			setIsProcessing(false);
 		}
@@ -154,25 +235,11 @@ function App() {
 		try {
 			const targets = [...itemsRef.current];
 			for (const item of targets) {
-				await processImage(item.id, item.file, style);
+				await processImage(item.id, item.file, style, borderSize);
 			}
 		} finally {
 			setIsProcessing(false);
 		}
-	}
-
-	function setStatus(id: string, status: ProcessingStatus) {
-		setItems((previous) =>
-			previous.map((item) =>
-				item.id === id
-					? {
-							...item,
-							status,
-							error: status === "processing" ? undefined : item.error,
-						}
-					: item,
-			),
-		);
 	}
 
 	function downloadImage(item: ProcessedImage) {
@@ -218,6 +285,29 @@ function App() {
 								disabled={isProcessing}
 							/>
 						</div>
+					</div>
+
+					<div className="rounded-2xl border border-zinc-900/10 bg-white px-4 py-3">
+						<div className="flex items-center justify-between gap-4">
+							<p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">
+								Image Border
+							</p>
+							<p className="text-sm font-semibold text-zinc-700">
+								{borderSize}px
+							</p>
+						</div>
+						<input
+							type="range"
+							min={0}
+							max={120}
+							step={1}
+							value={borderSize}
+							onChange={(event) =>
+								setBorderSize(Number.parseInt(event.target.value, 10))
+							}
+							disabled={isProcessing}
+							className="mt-3 h-2 w-52 cursor-pointer accent-zinc-900 disabled:cursor-not-allowed"
+						/>
 					</div>
 				</div>
 

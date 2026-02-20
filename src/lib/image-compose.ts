@@ -1,11 +1,11 @@
-
-import type { ExifFields, FrameStyle } from "@/types/exif-frame";
+import type { ExifFields, FrameStyle } from "#/types/exif-frame";
 
 export interface ComposeExifFrameParams {
 	file: File;
 	fields: ExifFields;
 	orientation: number;
 	style: FrameStyle;
+	borderSize: number;
 	jpegQuality?: number;
 }
 
@@ -15,32 +15,48 @@ interface StylePalette {
 	divider: string;
 }
 
+interface BorderPalette {
+	borderFill: string;
+	borderStroke: string;
+}
+
 export async function composeExifFrame({
 	file,
 	fields,
 	orientation,
 	style,
+	borderSize,
 	jpegQuality = 0.92,
 }: ComposeExifFrameParams): Promise<Blob> {
 	const image = await loadImage(file);
 
 	const orientedCanvas = createOrientedCanvas(image, orientation);
+	const normalizedBorderSize = clampBorderSize(borderSize);
+	const framedImageWidth = orientedCanvas.width + normalizedBorderSize * 2;
+	const framedImageHeight = orientedCanvas.height + normalizedBorderSize * 2;
 	const frameHeight = calculateFrameHeight(orientedCanvas.height);
 
 	const canvas = document.createElement("canvas");
-	canvas.width = orientedCanvas.width;
-	canvas.height = orientedCanvas.height + frameHeight;
+	canvas.width = framedImageWidth;
+	canvas.height = framedImageHeight + frameHeight;
 
 	const context = canvas.getContext("2d");
 	if (!context) {
 		throw new Error("Canvas context is unavailable");
 	}
 
-	context.drawImage(orientedCanvas, 0, 0);
+	drawImageBorderFrame(
+		context,
+		orientedCanvas,
+		normalizedBorderSize,
+		style,
+		framedImageWidth,
+		framedImageHeight,
+	);
 	drawInfoFrame(
 		context,
-		orientedCanvas.width,
-		orientedCanvas.height,
+		framedImageWidth,
+		framedImageHeight,
 		frameHeight,
 		fields,
 		style,
@@ -52,6 +68,11 @@ export async function composeExifFrame({
 	}
 
 	return blob;
+}
+
+export function clampBorderSize(value: number): number {
+	if (Number.isNaN(value)) return 0;
+	return Math.max(0, Math.min(120, Math.round(value)));
 }
 
 export function calculateFrameHeight(imageHeight: number): number {
@@ -84,6 +105,20 @@ export function getStylePalette(style: FrameStyle): StylePalette {
 		frameBackground: "#0f0f10",
 		frameForeground: "#f5f5f5",
 		divider: "#777777",
+	};
+}
+
+export function getBorderPalette(style: FrameStyle): BorderPalette {
+	if (style === "white") {
+		return {
+			borderFill: "#ffffff",
+			borderStroke: "#676767",
+		};
+	}
+
+	return {
+		borderFill: "#0b0b0d",
+		borderStroke: "#4f4f58",
 	};
 }
 
@@ -219,6 +254,30 @@ function drawInfoFrame(
 	for (const [index, row] of rightRows.entries()) {
 		context.fillText(row, rightStart, firstLineY + index * lineHeight);
 	}
+}
+
+function drawImageBorderFrame(
+	context: CanvasRenderingContext2D,
+	orientedCanvas: HTMLCanvasElement,
+	borderSize: number,
+	style: FrameStyle,
+	framedImageWidth: number,
+	framedImageHeight: number,
+): void {
+	if (borderSize <= 0) {
+		context.drawImage(orientedCanvas, 0, 0);
+		return;
+	}
+
+	const borderPalette = getBorderPalette(style);
+	context.fillStyle = borderPalette.borderFill;
+	context.fillRect(0, 0, framedImageWidth, framedImageHeight);
+
+	context.strokeStyle = borderPalette.borderStroke;
+	context.lineWidth = 1;
+	context.strokeRect(0.5, 0.5, framedImageWidth - 1, framedImageHeight - 1);
+
+	context.drawImage(orientedCanvas, borderSize, borderSize);
 }
 
 function canvasToJpegBlob(

@@ -25,6 +25,7 @@ export interface ProcessedImage {
 	framedUrl: string | null;
 	fields: ExifFields;
 	style: FrameStyle;
+	borderSize: number;
 	status: ProcessingStatus;
 	error?: string;
 }

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
 	calculateFrameHeight,
+	clampBorderSize,
+	getBorderPalette,
 	getOrientedDimensions,
 	getStylePalette,
 } from "./image-compose";
@@ -46,9 +48,39 @@ describe("getStylePalette", () => {
 
 	it("returns white palette", () => {
 		expect(getStylePalette("white")).toEqual({
-			frameBackground: "#f5f2ea",
+			frameBackground: "#ffffff",
 			frameForeground: "#111111",
 			divider: "#2f2f2f",
+		});
+	});
+});
+
+describe("clampBorderSize", () => {
+	it("clamps negative values to 0", () => {
+		expect(clampBorderSize(-5)).toBe(0);
+	});
+
+	it("clamps too large values to 120", () => {
+		expect(clampBorderSize(999)).toBe(120);
+	});
+
+	it("keeps values in range", () => {
+		expect(clampBorderSize(24)).toBe(24);
+	});
+});
+
+describe("getBorderPalette", () => {
+	it("returns black style border palette", () => {
+		expect(getBorderPalette("black")).toEqual({
+			borderFill: "#0b0b0d",
+			borderStroke: "#4f4f58",
+		});
+	});
+
+	it("returns white style border palette", () => {
+		expect(getBorderPalette("white")).toEqual({
+			borderFill: "#ffffff",
+			borderStroke: "#676767",
 		});
 	});
 });
