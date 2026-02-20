@@ -1,4 +1,5 @@
-import type { ExifFields, FrameStyle } from "#/types/exif-frame";
+
+import type { ExifFields, FrameStyle } from "@/types/exif-frame";
 
 export interface ComposeExifFrameParams {
 	file: File;
@@ -73,7 +74,7 @@ export function getOrientedDimensions(
 export function getStylePalette(style: FrameStyle): StylePalette {
 	if (style === "white") {
 		return {
-			frameBackground: "#f5f2ea",
+			frameBackground: "#ffffff",
 			frameForeground: "#111111",
 			divider: "#2f2f2f",
 		};
