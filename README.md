@@ -50,6 +50,33 @@ pnpm run lint     # Biome lint
 pnpm run format   # Biome format
 ```
 
+## Cloudflare Pages デプロイ
+
+Cloudflare Pages の管理画面（Dashboard）からデプロイする前提の設定です。
+
+### Build settings
+
+- Framework preset: `None`
+- Build command: `pnpm run build`
+- Build output directory: `dist`
+- Root directory: `/`（リポジトリルート）
+
+### Environment variables
+
+- `NODE_VERSION=22`
+
+### 運用メモ
+
+- GitHub 連携で `main` を Production branch に設定すると、push で自動デプロイされます。
+- 現在は `_redirects` を追加していません。将来、直接URLアクセスで404が出る場合は `public/_redirects` を追加してください。
+  - `/* /index.html 200`
+
+### Wrangler Deploy を使う場合
+
+- `wrangler.toml` を追加済みです（`name` / `compatibility_date`）。
+- Deploy command 例:
+  - `npx wrangler deploy --assets=./dist`
+
 ## 実装メモ
 
 - EXIF フレーム描画: `src/lib/image-compose.ts`
