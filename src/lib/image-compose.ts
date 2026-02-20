@@ -203,8 +203,8 @@ function drawInfoFrame(
 	const palette = getStylePalette(style);
 	const frameTop = imageHeight;
 	const paddingX = Math.round(frameHeight * 0.34);
-	const titleSize = Math.max(13, Math.round(frameHeight * 0.18));
-	const textSize = Math.max(10, Math.round(frameHeight * 0.15));
+	const titleSize = Math.max(19, Math.round(frameHeight * 0.18));
+	const textSize = Math.max(70, Math.round(frameHeight * 0.15));
 
 	context.fillStyle = palette.frameBackground;
 	context.fillRect(0, frameTop, imageWidth, frameHeight);
@@ -213,11 +213,6 @@ function drawInfoFrame(
 	context.textAlign = "left";
 	context.fillStyle = palette.frameForeground;
 	context.font = `${titleSize}px "Noto Sans JP", sans-serif`;
-	context.fillText(
-		"",
-		paddingX,
-		frameTop + Math.round(frameHeight * 0.14),
-	);
 
 	const exifLine = [
 		// `${fields.shotAt}`,
@@ -227,7 +222,7 @@ function drawInfoFrame(
 		`${fields.aperture}`,
 		`${fields.shutterSpeed}`,
 		`${fields.iso}`,
-	].join("  |  ");
+	].join("  /  ");
 
 	const lineY = frameTop + Math.round(frameHeight * 0.62);
 	const maxWidth = imageWidth - paddingX * 2;
