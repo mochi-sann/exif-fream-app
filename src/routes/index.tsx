@@ -1,118 +1,380 @@
-import { createFileRoute } from '@tanstack/react-router'
-import {
-  Zap,
-  Server,
-  Route as RouteIcon,
-  Shield,
-  Waves,
-  Sparkles,
-} from 'lucide-react'
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { readExifFromFile } from "#/lib/exif";
+import { composeExifFrame } from "#/lib/image-compose";
+import type {
+	ExifFields,
+	FrameStyle,
+	ProcessedImage,
+	ProcessingStatus,
+} from "#/types/exif-frame";
 
-export const Route = createFileRoute('/')({ component: App })
+export const Route = createFileRoute("/")({ component: App });
+
+const EMPTY_FIELDS: ExifFields = {
+	shotAt: "N/A",
+	camera: "N/A",
+	lens: "N/A",
+	focalLength: "N/A",
+	aperture: "N/A",
+	shutterSpeed: "N/A",
+	iso: "N/A",
+};
 
 function App() {
-  const features = [
-    {
-      icon: <Zap className="w-12 h-12 text-cyan-400" />,
-      title: 'Powerful Server Functions',
-      description:
-        'Write server-side code that seamlessly integrates with your client components. Type-safe, secure, and simple.',
-    },
-    {
-      icon: <Server className="w-12 h-12 text-cyan-400" />,
-      title: 'Flexible Server Side Rendering',
-      description:
-        'Full-document SSR, streaming, and progressive enhancement out of the box. Control exactly what renders where.',
-    },
-    {
-      icon: <RouteIcon className="w-12 h-12 text-cyan-400" />,
-      title: 'API Routes',
-      description:
-        'Build type-safe API endpoints alongside your application. No separate backend needed.',
-    },
-    {
-      icon: <Shield className="w-12 h-12 text-cyan-400" />,
-      title: 'Strongly Typed Everything',
-      description:
-        'End-to-end type safety from server to client. Catch errors before they reach production.',
-    },
-    {
-      icon: <Waves className="w-12 h-12 text-cyan-400" />,
-      title: 'Full Streaming Support',
-      description:
-        'Stream data from server to client progressively. Perfect for AI applications and real-time updates.',
-    },
-    {
-      icon: <Sparkles className="w-12 h-12 text-cyan-400" />,
-      title: 'Next Generation Ready',
-      description:
-        'Built from the ground up for modern web applications. Deploy anywhere JavaScript runs.',
-    },
-  ]
+	const [style, setStyle] = useState<FrameStyle>("black");
+	const [items, setItems] = useState<ProcessedImage[]>([]);
+	const [isProcessing, setIsProcessing] = useState(false);
 
-  return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900">
-      <section className="relative py-20 px-6 text-center overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/10 via-blue-500/10 to-purple-500/10"></div>
-        <div className="relative max-w-5xl mx-auto">
-          <div className="flex items-center justify-center gap-6 mb-6">
-            <img
-              src="/tanstack-circle-logo.png"
-              alt="TanStack Logo"
-              className="w-24 h-24 md:w-32 md:h-32"
-            />
-            <h1 className="text-6xl md:text-7xl font-black text-white [letter-spacing:-0.08em]">
-              <span className="text-gray-300">TANSTACK</span>{' '}
-              <span className="bg-gradient-to-r from-cyan-400 to-blue-400 bg-clip-text text-transparent">
-                START
-              </span>
-            </h1>
-          </div>
-          <p className="text-2xl md:text-3xl text-gray-300 mb-4 font-light">
-            The framework for next generation AI applications
-          </p>
-          <p className="text-lg text-gray-400 max-w-3xl mx-auto mb-8">
-            Full-stack framework powered by TanStack Router for React and Solid.
-            Build modern applications with server functions, streaming, and type
-            safety.
-          </p>
-          <div className="flex flex-col items-center gap-4">
-            <a
-              href="https://tanstack.com/start"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-8 py-3 bg-cyan-500 hover:bg-cyan-600 text-white font-semibold rounded-lg transition-colors shadow-lg shadow-cyan-500/50"
-            >
-              Documentation
-            </a>
-            <p className="text-gray-400 text-sm mt-2">
-              Begin your TanStack Start journey by editing{' '}
-              <code className="px-2 py-1 bg-slate-700 rounded text-cyan-400">
-                /src/routes/index.tsx
-              </code>
-            </p>
-          </div>
-        </div>
-      </section>
+	const itemsRef = useRef<ProcessedImage[]>([]);
+	const urlsRef = useRef<Set<string>>(new Set());
 
-      <section className="py-16 px-6 max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {features.map((feature, index) => (
-            <div
-              key={index}
-              className="bg-slate-800/50 backdrop-blur-sm border border-slate-700 rounded-xl p-6 hover:border-cyan-500/50 transition-all duration-300 hover:shadow-lg hover:shadow-cyan-500/10"
-            >
-              <div className="mb-4">{feature.icon}</div>
-              <h3 className="text-xl font-semibold text-white mb-3">
-                {feature.title}
-              </h3>
-              <p className="text-gray-400 leading-relaxed">
-                {feature.description}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  )
+	useEffect(() => {
+		itemsRef.current = items;
+	}, [items]);
+
+	useEffect(() => {
+		return () => {
+			for (const url of urlsRef.current) {
+				URL.revokeObjectURL(url);
+			}
+			urlsRef.current.clear();
+		};
+	}, []);
+
+	async function handleUpload(event: React.ChangeEvent<HTMLInputElement>) {
+		const files = Array.from(event.target.files ?? []).filter((file) =>
+			file.type.startsWith("image/"),
+		);
+
+		event.target.value = "";
+
+		if (files.length === 0) {
+			return;
+		}
+
+		const queuedItems = files.map((file) => {
+			const originalUrl = URL.createObjectURL(file);
+			urlsRef.current.add(originalUrl);
+
+			return {
+				id: `${crypto.randomUUID()}-${file.name}`,
+				file,
+				fileName: file.name,
+				originalUrl,
+				framedUrl: null,
+				fields: EMPTY_FIELDS,
+				style,
+				status: "pending" as ProcessingStatus,
+			};
+		});
+
+		setItems((previous) => [...queuedItems, ...previous]);
+
+		setIsProcessing(true);
+		try {
+			for (const queuedItem of queuedItems) {
+				await processImage(queuedItem.id, queuedItem.file, style);
+			}
+		} finally {
+			setIsProcessing(false);
+		}
+	}
+
+	async function processImage(id: string, file: File, targetStyle: FrameStyle) {
+		setStatus(id, "processing");
+
+		try {
+			const extracted = await readExifFromFile(file);
+			const framedBlob = await composeExifFrame({
+				file,
+				fields: extracted.fields,
+				orientation: extracted.orientation,
+				style: targetStyle,
+			});
+
+			const framedUrl = URL.createObjectURL(framedBlob);
+			urlsRef.current.add(framedUrl);
+
+			const previousUrl = itemsRef.current.find(
+				(item) => item.id === id,
+			)?.framedUrl;
+			if (previousUrl) {
+				URL.revokeObjectURL(previousUrl);
+				urlsRef.current.delete(previousUrl);
+			}
+
+			setItems((previous) =>
+				previous.map((item) =>
+					item.id === id
+						? {
+								...item,
+								fields: extracted.fields,
+								framedUrl,
+								style: targetStyle,
+								status: "done",
+								error: undefined,
+							}
+						: item,
+				),
+			);
+		} catch (error) {
+			setItems((previous) =>
+				previous.map((item) =>
+					item.id === id
+						? {
+								...item,
+								status: "error",
+								error:
+									error instanceof Error
+										? error.message
+										: "画像処理に失敗しました",
+							}
+						: item,
+				),
+			);
+		}
+	}
+
+	async function regenerate(item: ProcessedImage) {
+		if (isProcessing) return;
+
+		setIsProcessing(true);
+		try {
+			await processImage(item.id, item.file, style);
+		} finally {
+			setIsProcessing(false);
+		}
+	}
+
+	async function regenerateAll() {
+		if (isProcessing || items.length === 0) return;
+
+		setIsProcessing(true);
+		try {
+			const targets = [...itemsRef.current];
+			for (const item of targets) {
+				await processImage(item.id, item.file, style);
+			}
+		} finally {
+			setIsProcessing(false);
+		}
+	}
+
+	function setStatus(id: string, status: ProcessingStatus) {
+		setItems((previous) =>
+			previous.map((item) =>
+				item.id === id
+					? {
+							...item,
+							status,
+							error: status === "processing" ? undefined : item.error,
+						}
+					: item,
+			),
+		);
+	}
+
+	function downloadImage(item: ProcessedImage) {
+		if (!item.framedUrl) return;
+
+		const anchor = document.createElement("a");
+		anchor.href = item.framedUrl;
+		anchor.download = toOutputFileName(item.fileName);
+		anchor.click();
+	}
+
+	return (
+		<main className="min-h-screen bg-[linear-gradient(120deg,#f4f1e9_0%,#e6eaef_44%,#dae0d6_100%)] px-6 py-10 text-zinc-900">
+			<section className="mx-auto max-w-6xl rounded-3xl border border-zinc-900/10 bg-white/75 p-6 shadow-2xl shadow-zinc-700/10 backdrop-blur">
+				<div className="flex flex-wrap items-end justify-between gap-4">
+					<div>
+						<p className="text-sm font-semibold uppercase tracking-[0.25em] text-zinc-500">
+							Exif Frame Builder
+						</p>
+						<h1 className="mt-2 text-3xl font-black tracking-tight">
+							EXIFフレーム生成
+						</h1>
+						<p className="mt-2 text-sm text-zinc-600">
+							画像をアップロードするとEXIF情報を読み取り、下部にフレームを合成します。
+						</p>
+					</div>
+
+					<div className="rounded-2xl border border-zinc-900/10 bg-white px-4 py-3">
+						<p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-500">
+							Frame Style
+						</p>
+						<div className="mt-2 flex gap-2">
+							<StyleButton
+								label="黒帯"
+								selected={style === "black"}
+								onClick={() => setStyle("black")}
+								disabled={isProcessing}
+							/>
+							<StyleButton
+								label="白余白"
+								selected={style === "white"}
+								onClick={() => setStyle("white")}
+								disabled={isProcessing}
+							/>
+						</div>
+					</div>
+				</div>
+
+				<div className="mt-6 flex flex-wrap items-center gap-3">
+					<label className="inline-flex cursor-pointer items-center rounded-xl bg-zinc-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-zinc-700">
+						画像を選択（複数可）
+						<input
+							type="file"
+							accept="image/*"
+							multiple
+							onChange={handleUpload}
+							disabled={isProcessing}
+							className="sr-only"
+						/>
+					</label>
+
+					<button
+						type="button"
+						onClick={regenerateAll}
+						disabled={isProcessing || items.length === 0}
+						className="rounded-xl border border-zinc-900/20 bg-white px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+					>
+						現在スタイルで全件再生成
+					</button>
+
+					{isProcessing ? (
+						<p className="text-sm font-semibold text-amber-700">
+							画像を順次処理中です...
+						</p>
+					) : null}
+				</div>
+			</section>
+
+			<section className="mx-auto mt-8 grid max-w-6xl gap-6 md:grid-cols-2">
+				{items.map((item) => (
+					<article
+						key={item.id}
+						className="overflow-hidden rounded-2xl border border-zinc-900/10 bg-white shadow-lg"
+					>
+						<div className="border-b border-zinc-900/10 px-4 py-3">
+							<p className="truncate text-sm font-semibold text-zinc-700">
+								{item.fileName}
+							</p>
+							<p className="text-xs uppercase tracking-[0.2em] text-zinc-500">
+								{statusLabel(item.status)}
+							</p>
+							{item.error ? (
+								<p className="mt-1 text-xs text-red-700">{item.error}</p>
+							) : null}
+						</div>
+
+						<div className="bg-zinc-100 p-3">
+							{item.framedUrl ? (
+								<img
+									src={item.framedUrl}
+									alt={item.fileName}
+									className="h-auto w-full rounded-lg"
+								/>
+							) : (
+								<img
+									src={item.originalUrl}
+									alt={item.fileName}
+									className="h-auto w-full rounded-lg opacity-75"
+								/>
+							)}
+						</div>
+
+						<div className="grid gap-1 px-4 py-3 text-xs text-zinc-700">
+							<ExifLine label="撮影日時" value={item.fields.shotAt} />
+							<ExifLine label="機種" value={item.fields.camera} />
+							<ExifLine label="レンズ" value={item.fields.lens} />
+							<ExifLine label="焦点距離" value={item.fields.focalLength} />
+							<ExifLine label="F値" value={item.fields.aperture} />
+							<ExifLine label="シャッター" value={item.fields.shutterSpeed} />
+							<ExifLine label="ISO" value={item.fields.iso} />
+						</div>
+
+						<div className="flex gap-2 border-t border-zinc-900/10 px-4 py-3">
+							<button
+								type="button"
+								onClick={() => regenerate(item)}
+								disabled={isProcessing}
+								className="rounded-lg border border-zinc-900/20 px-3 py-1.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+							>
+								再生成
+							</button>
+							<button
+								type="button"
+								onClick={() => downloadImage(item)}
+								disabled={!item.framedUrl}
+								className="rounded-lg bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+							>
+								JPEG保存
+							</button>
+						</div>
+					</article>
+				))}
+			</section>
+		</main>
+	);
+}
+
+function ExifLine({ label, value }: { label: string; value: string }) {
+	return (
+		<p>
+			<span className="inline-block w-20 font-semibold text-zinc-900">
+				{label}
+			</span>
+			<span>{value}</span>
+		</p>
+	);
+}
+
+function StyleButton({
+	label,
+	selected,
+	onClick,
+	disabled,
+}: {
+	label: string;
+	selected: boolean;
+	onClick: () => void;
+	disabled: boolean;
+}) {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			disabled={disabled}
+			className={`rounded-lg px-3 py-1.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+				selected
+					? "bg-zinc-900 text-white shadow"
+					: "border border-zinc-900/20 bg-white text-zinc-700 hover:bg-zinc-100"
+			}`}
+		>
+			{label}
+		</button>
+	);
+}
+
+function statusLabel(status: ProcessingStatus): string {
+	switch (status) {
+		case "pending":
+			return "pending";
+		case "processing":
+			return "processing";
+		case "done":
+			return "done";
+		case "error":
+			return "error";
+		default:
+			return status;
+	}
+}
+
+function toOutputFileName(name: string): string {
+	const dotIndex = name.lastIndexOf(".");
+	const baseName = dotIndex > 0 ? name.slice(0, dotIndex) : name;
+	return `${baseName}-exif-frame.jpg`;
 }
