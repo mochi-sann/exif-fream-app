@@ -214,13 +214,13 @@ function drawInfoFrame(
 	context.fillStyle = palette.frameForeground;
 	context.font = `${titleSize}px "Noto Sans JP", sans-serif`;
 
-	const line1 = [`${fields.camera}`, `${fields.lens}`].join("  /  ");
+	const line1 = [`${fields.camera}`, `${fields.lens}`].join("  |  ");
 	const line2 = [
 		`${fields.focalLength}`,
 		`${fields.aperture}`,
 		`${fields.shutterSpeed}`,
 		`${fields.iso}`,
-	].join("  /  ");
+	].join("  |  ");
 
 	const line1Y = frameTop + Math.round(frameHeight * 0.42);
 	const line2Y = frameTop + Math.round(frameHeight * 0.66);
@@ -236,7 +236,7 @@ function drawInfoFrame(
 	context.textAlign = "center";
 
 	context.fillStyle = palette.frameForeground;
-	context.font = `${fittedLine1Size}px "Noto Sans JP", sans-serif`;
+	context.font = `700 ${fittedLine1Size}px "Noto Sans JP", sans-serif`;
 	context.fillText(line1, imageWidth / 2, line1Y);
 
 	context.fillStyle = getSecondaryLineColor(style);
