@@ -202,58 +202,65 @@ function drawInfoFrame(
 ): void {
 	const palette = getStylePalette(style);
 	const frameTop = imageHeight;
-	const dividerX = Math.round(imageWidth * 0.56);
 	const paddingX = Math.round(frameHeight * 0.34);
 	const titleSize = Math.max(13, Math.round(frameHeight * 0.18));
-	const valueSize = Math.max(12, Math.round(frameHeight * 0.16));
-	const lineHeight = Math.round(frameHeight * 0.2);
-	const firstLineY = frameTop + Math.round(frameHeight * 0.28);
+	const textSize = Math.max(10, Math.round(frameHeight * 0.15));
 
 	context.fillStyle = palette.frameBackground;
 	context.fillRect(0, frameTop, imageWidth, frameHeight);
 
-	context.strokeStyle = palette.divider;
-	context.lineWidth = 1;
-	context.beginPath();
-	context.moveTo(dividerX, frameTop + Math.round(frameHeight * 0.16));
-	context.lineTo(
-		dividerX,
-		frameTop + frameHeight - Math.round(frameHeight * 0.16),
-	);
-	context.stroke();
-
 	context.textBaseline = "middle";
+	context.textAlign = "left";
 	context.fillStyle = palette.frameForeground;
 	context.font = `${titleSize}px "Noto Sans JP", sans-serif`;
 	context.fillText(
-		"EXIF FRAME",
+		"",
 		paddingX,
 		frameTop + Math.round(frameHeight * 0.14),
 	);
 
-	context.font = `${valueSize}px "Noto Sans JP", sans-serif`;
+	const exifLine = [
+		// `${fields.shotAt}`,
+		`${fields.camera}`,
+		`${fields.lens}`,
+		`${fields.focalLength}`,
+		`${fields.aperture}`,
+		`${fields.shutterSpeed}`,
+		`${fields.iso}`,
+	].join("  |  ");
 
-	const leftRows = [
-		`DATE  ${fields.shotAt}`,
-		`CAM   ${fields.camera}`,
-		`LENS  ${fields.lens}`,
-	];
+	const lineY = frameTop + Math.round(frameHeight * 0.62);
+	const maxWidth = imageWidth - paddingX * 2;
+	const fittedTextSize = getFittedTextSize(
+		context,
+		exifLine,
+		textSize,
+		maxWidth,
+	);
 
-	const rightRows = [
-		`F.LEN ${fields.focalLength}`,
-		`APRT  ${fields.aperture}`,
-		`SHUT  ${fields.shutterSpeed}`,
-		`ISO   ${fields.iso}`,
-	];
+	context.font = `${fittedTextSize}px "Noto Sans JP", sans-serif`;
+	context.textAlign = "center";
+	context.fillText(exifLine, imageWidth / 2, lineY);
+	context.textAlign = "left";
+}
 
-	for (const [index, row] of leftRows.entries()) {
-		context.fillText(row, paddingX, firstLineY + index * lineHeight);
+function getFittedTextSize(
+	context: CanvasRenderingContext2D,
+	text: string,
+	initialSize: number,
+	maxWidth: number,
+): number {
+	let size = initialSize;
+
+	while (size > 8) {
+		context.font = `${size}px "Noto Sans JP", sans-serif`;
+		if (context.measureText(text).width <= maxWidth) {
+			break;
+		}
+		size -= 1;
 	}
 
-	const rightStart = dividerX + paddingX;
-	for (const [index, row] of rightRows.entries()) {
-		context.fillText(row, rightStart, firstLineY + index * lineHeight);
-	}
+	return size;
 }
 
 function drawImageBorderFrame(
